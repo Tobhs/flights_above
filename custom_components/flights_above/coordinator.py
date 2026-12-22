@@ -37,6 +37,8 @@ from .const import (
     ROUTE_MISS_TTL,
     USER_AGENT,
 )
+from .filed_routes import FiledRoutes, choose_leg, worth_checking
+from .route_check import describe_rejection, route_is_plausible
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -255,8 +257,12 @@ def _safe_callsign(value) -> str:
 class FlightsAboveCoordinator(DataUpdateCoordinator):
     """Fetch aircraft overhead and enrich them with route + progress data."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, filed: FiledRoutes | None = None
+    ) -> None:
         self.entry = entry
+        # Filed US flight plans, when that option is on.
+        self.filed = filed
         opts = {**entry.data, **entry.options}
         self.latitude: float = float(opts[CONF_LATITUDE])
         self.longitude: float = float(opts[CONF_LONGITUDE])
@@ -270,8 +276,8 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         self._session = async_get_clientsession(hass)
         # callsign -> (route dict | None, timestamp)
         self._route_cache: dict[str, tuple[dict | None, float]] = {}
-        # icao -> airport info dict | False (hexdb fallback lookups)
-        self._airport_cache: dict[str, dict | bool] = {}
+        # icao -> airport info dict | time of a failed lookup
+        self._airport_cache: dict[str, dict | float] = {}
         # hex -> flight dict (rolling history of recently seen flights)
         self._history: dict[str, dict] = {}
         # True number of airborne aircraft currently inside the radius.
@@ -329,8 +335,16 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         self.current_count = in_range
         self.radar = radar
 
+        filed_legs: dict = {}
+        if self.filed is not None:
+            self.entry.async_create_background_task(
+                self.hass, self.filed.async_refresh(), "flights_above filed routes"
+            )
+            callsigns = {_safe_callsign(ac.get("flight")) for ac in aircraft} - {""}
+            filed_legs = await self.filed.async_legs(sorted(callsigns))
+
         for ac in aircraft:
-            flight = await self._build_flight(ac, now)
+            flight = await self._build_flight(ac, now, filed_legs)
             if flight is not None:
                 self._history[flight["hex"]] = flight
 
@@ -384,7 +398,9 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
 
         raise UpdateFailed(f"No ADS-B source responded: {last_error}")
 
-    async def _build_flight(self, ac: dict, now: float) -> dict | None:
+    async def _build_flight(
+        self, ac: dict, now: float, filed_legs: dict
+    ) -> dict | None:
         """Turn one raw aircraft record into an enriched flight dict."""
         lat = _valid_lat(ac.get("lat"))
         lon = _valid_lon(ac.get("lon"))
@@ -483,9 +499,29 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
             "co2_so_far_kg": None,
             "co2_remaining_kg": None,
             "route_line": None,
+            "route_source": None,
         }
 
-        route = await self._get_route(route_callsign)
+        route, settled = None, False
+        legs = filed_legs.get(route_callsign, [])
+        if worth_checking(route_callsign, legs):
+            filed = await self._filed_leg_routes(legs)
+            route = choose_leg(
+                filed, lat, lon, altitude_ft, heading, vertical_rate_fpm
+            )
+            # Every filed leg was checked and none fits: an older stored route
+            # would not be better evidence, so do not look one up.
+            settled = len(filed) == len(legs)
+        if route is None and not settled:
+            route = await self._get_route(route_callsign)
+        if route and route["route_source"] != "filed" and not route_is_plausible(route, lat, lon, altitude_ft):
+            # A stored route for this callsign, but not the flight overhead.
+            _LOGGER.debug(
+                "Dropping the route for %s: %s",
+                display_callsign,
+                describe_rejection(route, lat, lon, altitude_ft),
+            )
+            route = None
         if not route and self.require_route:
             # We couldn't identify where this flight is going; skip it.
             return None
@@ -493,6 +529,7 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         if route:
             flight.update(
                 {
+                    "route_source": route["route_source"],
                     "origin_name": route["origin_name"],
                     "origin_iata": route["origin_iata"],
                     "origin_icao": route["origin_icao"],
@@ -569,6 +606,24 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
             parts.append(f"{flight['progress_percent']}% of the way")
         return "  ·  ".join(parts)
 
+    async def _filed_leg_routes(self, legs: list) -> list[tuple[dict, int]]:
+        """Filed legs with airport details, leaving out any that cannot be placed."""
+        routes = []
+        for origin_icao, destination_icao, seen in legs:
+            origin = await self._hexdb_airport(_safe_callsign(origin_icao), "origin")
+            destination = await self._hexdb_airport(
+                _safe_callsign(destination_icao), "destination"
+            )
+            if not origin or not destination:
+                continue
+            route = {**origin, **destination, "route_source": "filed"}
+            if None not in (
+                route["origin_lat"], route["origin_lon"],
+                route["destination_lat"], route["destination_lon"],
+            ):
+                routes.append((route, seen))
+        return routes
+
     async def _get_route(self, callsign: str) -> dict | None:
         """Resolve a callsign to its origin/destination airports (cached)."""
         if not callsign or callsign == "Unknown":
@@ -626,6 +681,7 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         origin = origin if isinstance(origin, dict) else {}
         destination = destination if isinstance(destination, dict) else {}
         return {
+            "route_source": "adsbdb",
             "origin_name": _clean_text(origin.get("name")),
             "origin_iata": _clean_text(origin.get("iata_code"), 4),
             "origin_icao": _clean_text(origin.get("icao_code"), 4),
@@ -653,12 +709,14 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         destination = await self._hexdb_airport(_safe_callsign(parts[1]), "destination")
         if not origin or not destination:
             return None
-        return {**origin, **destination}
+        return {**origin, **destination, "route_source": "hexdb"}
 
     async def _hexdb_airport(self, icao: str, side: str) -> dict | None:
         if not icao:
             return None
         cached = self._airport_cache.get(icao)
+        if isinstance(cached, float) and time.time() - cached > ROUTE_MISS_TTL:
+            cached = None  # it may have been a passing error
         if cached is None:
             data = await self._hexdb_get(f"airport/icao/{icao}")
             if isinstance(data, dict) and data.get("latitude") is not None:
@@ -671,9 +729,9 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
                     "lon": _valid_lon(data.get("longitude")),
                 }
             else:
-                cached = False
+                cached = time.time()
             self._airport_cache[icao] = cached
-        if not cached:
+        if not isinstance(cached, dict):
             return None
         return {
             f"{side}_name": cached["name"],
