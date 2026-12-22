@@ -29,6 +29,13 @@ A route is only shown if the aircraft could be flying it. Route databases hold o
 route per callsign and airlines reuse flight numbers, so a route that passes far
 from the aircraft is treated as unknown rather than shown wrong.
 
+In the United States you can also turn on **filed flight plans** (off by default).
+Routes then come first from [FiledRoutesDB](https://github.com/StrausbergAutomationWorks/FiledRoutesDB),
+a file of the flight plans recently filed with the FAA. Home Assistant downloads it
+once a day (about 7 MB) and reads it locally, and picks the leg that fits the
+aircraft's position and heading. It covers only flights filed with the FAA, so
+leave it off elsewhere.
+
 Flight-hours are **estimated** from great-circle distances and a typical cruise
 speed for the aircraft type (these APIs don't publish scheduled times). Cruise
 speed is used rather than the live ground speed so a plane that is climbing or
@@ -62,6 +69,7 @@ When you add the integration you'll be asked for:
 | **Number of flights (1-3)** | How many of the most recent flights to expose as sensors. |
 | **Update interval (s)** | How often to poll (default 60 s). Please keep it reasonable; these are free community APIs. |
 | **Only show flights with a known route** | On by default: skips aircraft whose departure/arrival airport can't be identified, so you only see flights with full details. Turn it off to include every aircraft overhead (airports/hours/CO₂ left blank when unknown). |
+| **Use filed US flight plans** | Off by default. Uses FiledRoutesDB for routes in the United States, see above. |
 
 You can change the radius, count and interval any time via the integration's
 **Configure** button.
@@ -92,6 +100,7 @@ Each flight slot sensor exposes these attributes:
 | `progress_percent` | How far along the route (0-100) |
 | `progress_bar` | `●━━✈──●` style bar for that percent |
 | `route_line` | Full one-line summary (origin, bar, destination, hours) |
+| `route_source` | Where the route came from: `filed`, `adsbdb` or `hexdb` |
 | `co2_total_kg` / `co2_so_far_kg` / `co2_remaining_kg` | Estimated CO₂ footprint for the whole aircraft |
 | `emissions_class` | Aircraft class used for the CO₂ estimate (widebody, narrowbody, regional, turboprop, bizjet, piston) |
 | `people_on_board` / `seats_typical` | Estimated people on board (typical seats × load factor) and the typical seat count for the type |
@@ -274,5 +283,10 @@ content: |
 - Aircraft data © the [adsb.lol](https://adsb.lol) and
   [airplanes.live](https://airplanes.live) communities.
 - Route data © [adsbdb.com](https://www.adsbdb.com).
+- Filed US routes: [FiledRoutesDB](https://github.com/StrausbergAutomationWorks/FiledRoutesDB),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Derived from data obtained
+  through the FAA SWIM Cloud Distribution Service. This is not FAA data, is not an
+  official source, and is not endorsed by or affiliated with the FAA. Not for
+  operational, air traffic, law enforcement, or safety-of-life use.
 
 Licensed under the MIT License.

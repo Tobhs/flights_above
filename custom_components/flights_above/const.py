@@ -10,12 +10,14 @@ CONF_RADIUS = "radius"
 CONF_COUNT = "count"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_REQUIRE_ROUTE = "require_route"
+CONF_FILED_ROUTES = "filed_routes"
 
 # Defaults / limits
 DEFAULT_RADIUS = 30.0  # km
 DEFAULT_COUNT = 3
 DEFAULT_SCAN_INTERVAL = 60  # seconds
 DEFAULT_REQUIRE_ROUTE = True
+DEFAULT_FILED_ROUTES = False
 MIN_COUNT = 1
 MAX_COUNT = 3
 MAX_RADIUS_KM = 400.0
@@ -41,8 +43,16 @@ ADSB_POINT_BASES = [
 ]
 # Route / airport lookup by callsign.
 ADSBDB_CALLSIGN_URL = "https://api.adsbdb.com/v0/callsign/"
+# Optional: a daily file of filed US flight plans, read locally.
+FILED_ROUTES_URL = (
+    "https://github.com/StrausbergAutomationWorks/FiledRoutesDB/releases/download/data/"
+)
 
 ATTRIBUTION = "Live data from adsb.lol / airplanes.live, routes from adsbdb.com"
+FILED_ATTRIBUTION = (
+    "US routes from FiledRoutesDB (CC BY 4.0), derived from FAA SWIM data; not FAA "
+    "data, not endorsed by the FAA, not for operational use"
+)
 
 USER_AGENT = "home-assistant-flights-above/1.0"
 REQUEST_TIMEOUT = 25  # seconds
