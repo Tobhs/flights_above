@@ -25,6 +25,10 @@ to pay**:
 
 Two route sources are tried in turn, so far fewer flights end up without a route.
 
+A route is only shown if the aircraft could be flying it. Route databases hold one
+route per callsign and airlines reuse flight numbers, so a route that passes far
+from the aircraft is treated as unknown rather than shown wrong.
+
 Flight-hours are **estimated** from great-circle distances and a typical cruise
 speed for the aircraft type (these APIs don't publish scheduled times). Cruise
 speed is used rather than the live ground speed so a plane that is climbing or

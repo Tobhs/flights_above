@@ -37,6 +37,7 @@ from .const import (
     ROUTE_MISS_TTL,
     USER_AGENT,
 )
+from .route_check import describe_rejection, route_is_plausible
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -486,6 +487,14 @@ class FlightsAboveCoordinator(DataUpdateCoordinator):
         }
 
         route = await self._get_route(route_callsign)
+        if route and not route_is_plausible(route, lat, lon, altitude_ft):
+            # A stored route for this callsign, but not the flight overhead.
+            _LOGGER.debug(
+                "Dropping the route for %s: %s",
+                display_callsign,
+                describe_rejection(route, lat, lon, altitude_ft),
+            )
+            route = None
         if not route and self.require_route:
             # We couldn't identify where this flight is going; skip it.
             return None
