@@ -11,7 +11,8 @@
           "radius": "Radius (km)",
           "count": "Number of flights to show (1-3)",
           "scan_interval": "Update interval (seconds)",
-          "require_route": "Only show flights with a known route (departure & arrival airport)"
+          "require_route": "Only show flights with a known route (departure & arrival airport)",
+          "filed_routes": "Use filed US flight plans for routes (downloads about 7 MB a day)"
         }
       }
     },
@@ -27,7 +28,8 @@
           "radius": "Radius (km)",
           "count": "Number of flights to show (1-3)",
           "scan_interval": "Update interval (seconds)",
-          "require_route": "Only show flights with a known route (departure & arrival airport)"
+          "require_route": "Only show flights with a known route (departure & arrival airport)",
+          "filed_routes": "Use filed US flight plans for routes (downloads about 7 MB a day)"
         }
       }
     }

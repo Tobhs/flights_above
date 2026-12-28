@@ -11,10 +11,12 @@ from homeassistant.core import callback
 
 from .const import (
     CONF_COUNT,
+    CONF_FILED_ROUTES,
     CONF_RADIUS,
     CONF_REQUIRE_ROUTE,
     CONF_SCAN_INTERVAL,
     DEFAULT_COUNT,
+    DEFAULT_FILED_ROUTES,
     DEFAULT_NAME,
     DEFAULT_RADIUS,
     DEFAULT_REQUIRE_ROUTE,
@@ -81,6 +83,9 @@ class FlightsAboveConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_REQUIRE_ROUTE, default=DEFAULT_REQUIRE_ROUTE
                 ): bool,
+                vol.Required(
+                    CONF_FILED_ROUTES, default=DEFAULT_FILED_ROUTES
+                ): bool,
             }
         )
         return self.async_show_form(
@@ -123,6 +128,10 @@ class FlightsAboveOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_REQUIRE_ROUTE,
                     default=opts.get(CONF_REQUIRE_ROUTE, DEFAULT_REQUIRE_ROUTE),
+                ): bool,
+                vol.Required(
+                    CONF_FILED_ROUTES,
+                    default=opts.get(CONF_FILED_ROUTES, DEFAULT_FILED_ROUTES),
                 ): bool,
             }
         )

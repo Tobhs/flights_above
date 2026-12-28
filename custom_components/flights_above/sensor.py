@@ -9,7 +9,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTRIBUTION, DOMAIN
+from .const import ATTRIBUTION, DOMAIN, FILED_ATTRIBUTION
 from .coordinator import FlightsAboveCoordinator
 
 # Attributes copied straight from the flight dict onto a slot sensor.
@@ -46,6 +46,7 @@ _FLIGHT_ATTRS = (
     "co2_so_far_kg",
     "co2_remaining_kg",
     "route_line",
+    "route_source",
 )
 
 
@@ -81,6 +82,8 @@ class _BaseFlightsEntity(CoordinatorEntity[FlightsAboveCoordinator], SensorEntit
             manufacturer="Flights Above",
             model="ADS-B overhead tracker",
         )
+        if coordinator.filed is not None:
+            self._attr_attribution = f"{ATTRIBUTION}. {FILED_ATTRIBUTION}"
 
 
 class FlightsOverheadSensor(_BaseFlightsEntity):

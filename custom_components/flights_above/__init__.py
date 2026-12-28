@@ -10,8 +10,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import CONF_FILED_ROUTES, DEFAULT_FILED_ROUTES, DOMAIN
 from .coordinator import FlightsAboveCoordinator
+from .filed_routes import FiledRoutes
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,6 +20,8 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+
+FILED_ROUTES_KEY = f"{DOMAIN}_filed_routes"
 
 CARD_URL = "/flights_above/flights-above-card.js"
 CARD_FILENAME = "flights-above-card.js"
@@ -72,9 +75,31 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         )
 
 
+def _wants_filed_routes(entry: ConfigEntry) -> bool:
+    return bool(
+        {**entry.data, **entry.options}.get(CONF_FILED_ROUTES, DEFAULT_FILED_ROUTES)
+    )
+
+
+async def _async_filed_routes(
+    hass: HomeAssistant, removed: ConfigEntry | None = None
+) -> FiledRoutes:
+    """The shared filed routes file, deleted when no entry uses it any more."""
+    if FILED_ROUTES_KEY not in hass.data:
+        hass.data[FILED_ROUTES_KEY] = FiledRoutes(hass)
+    filed: FiledRoutes = hass.data[FILED_ROUTES_KEY]
+    entries = hass.config_entries.async_entries(DOMAIN)
+    if not any(_wants_filed_routes(e) for e in entries if e is not removed):
+        await filed.async_delete()
+    return filed
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Flights Above from a config entry."""
-    coordinator = FlightsAboveCoordinator(hass, entry)
+    filed = await _async_filed_routes(hass)
+    coordinator = FlightsAboveCoordinator(
+        hass, entry, filed if _wants_filed_routes(entry) else None
+    )
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -95,3 +120,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clean up when an entry is removed."""
+    await _async_filed_routes(hass, removed=entry)
